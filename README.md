@@ -4,8 +4,8 @@ StayHub is an API-first hospitality management and integration platform. It
 provides a .NET MAUI application for managing properties, guests, users, and
 reservations backed by an ASP.NET Core API and SQL Server.
 
-The project is a production-oriented learning system: the current MVP runs on
-a physical iPhone and stores its data in Azure.
+The project is a production-oriented learning system with a native iPhone
+client. It was first hosted in Azure and is moving to a self-hosted server.
 
 ## Current MVP
 
@@ -19,8 +19,8 @@ a physical iPhone and stores its data in Azure.
 - Deterministic demonstration data
 - Liveness and database-readiness health checks
 - Native .NET MAUI client for iOS
-- Containerized API deployed to Azure Container Apps
-- Azure SQL Database persistence
+- Containerized API with a self-hosted Docker Compose stack
+- SQL Server persistence
 
 <p align="center">
   <img src="docs/images/stayhub-mobile-reservations.png"
@@ -36,7 +36,7 @@ flowchart LR
     API[ASP.NET Core API]
     Business[Business managers]
     Repositories[EF Core repositories]
-    Database[(SQL Server / Azure SQL)]
+    Database[(SQL Server)]
     MockPms[Mock PMS API]
 
     Mobile -->|HTTPS + JWT| API
@@ -155,60 +155,29 @@ secret API key are configured. StayHub limits response length and the daily
 number of assistant requests. See
 [Azure deployment](docs/AZURE_DEPLOYMENT.md#azure-ai-foundry-assistant).
 
-## Azure deployment
+## Deployment
 
-The portfolio environment uses this flow:
+The stack in `deploy/` runs the API, SQL Server and Mock PMS on a Linux server
+with Docker Compose. It includes resource limits, health checks, a separate
+migration step, and backup and restore scripts. See
+[Self-hosted deployment](docs/SELF_HOSTED.md).
 
-```text
-iPhone → Azure Container Apps → Azure SQL Database
-```
+The earlier Azure environment (Container Apps and Azure SQL Database) is no
+longer running. Its setup is kept in
+[Azure deployment](docs/AZURE_DEPLOYMENT.md) for reference. The Release build of
+the MAUI app still contains the old Azure address and cannot connect until it
+is changed.
 
-A Release build of the MAUI app reads
-`Configuration/appsettings.Production.json` and connects to the Azure API.
-Use Release when running the application on a provisioned physical iPhone.
-
-- API: Azure Container Apps Consumption, scaled from zero to one replica
-- Container image: Azure Container Registry
-- Database: Azure SQL Database, serverless free offer with overage disabled
-- Secrets: Container App secrets exposed to ASP.NET Core as environment
-  variables
-- Diagnostics: `/health/live` and `/health/ready`
-- Production Swagger and demo seeding: disabled
-
-The first request can take a few seconds while the application scales from
-zero. Swagger can be enabled temporarily through the Container App
-configuration when an API demonstration is required.
-
-### Wake up Azure services
-
-Open these links on a phone and wait for a response before signing in:
-
-- [API readiness (API and database)](https://stayhub-api.icyforest-8c1312c9.germanywestcentral.azurecontainerapps.io/health/ready)
-- [API liveness](https://stayhub-api.icyforest-8c1312c9.germanywestcentral.azurecontainerapps.io/health/live)
-- [Mock PMS liveness](https://stayhub-mockpms.icyforest-8c1312c9.germanywestcentral.azurecontainerapps.io/health/live)
-- [Mock PMS reservations](https://stayhub-mockpms.icyforest-8c1312c9.germanywestcentral.azurecontainerapps.io/api/reservations)
-
-The same checks from a terminal:
-
-```bash
-curl -i "https://stayhub-api.icyforest-8c1312c9.germanywestcentral.azurecontainerapps.io/health/ready"
-curl -i "https://stayhub-api.icyforest-8c1312c9.germanywestcentral.azurecontainerapps.io/health/live"
-curl -i "https://stayhub-mockpms.icyforest-8c1312c9.germanywestcentral.azurecontainerapps.io/health/live"
-curl -sS "https://stayhub-mockpms.icyforest-8c1312c9.germanywestcentral.azurecontainerapps.io/api/reservations"
-```
-
-Deployment configuration, required environment variables, and operational
-notes are documented in [Azure deployment](docs/AZURE_DEPLOYMENT.md).
-Copy-and-paste commands for local startup, health checks, API requests,
-synchronization, and Azure operations are in the [operations
-runbook](docs/RUNBOOK.md).
+Commands for local startup, health checks, API requests and synchronization are
+in the [operations runbook](docs/RUNBOOK.md).
 
 ## Security
 
 Production database credentials, the JWT signing key, and the seeded Admin
 password are not stored in Git. Local development uses a disposable SQL Server
 container and an intentionally non-production database password. Use .NET
-user-secrets locally and Azure Container App secrets in the cloud.
+user-secrets locally. The self-hosted stack reads its generated secrets from an
+untracked `.env` file.
 
 ## Documentation
 
@@ -218,7 +187,8 @@ user-secrets locally and Azure Container App secrets in the cloud.
 - [UI terminology](docs/UI_TERMINOLOGY.md)
 - [Operations dashboard](docs/OPERATIONS_DASHBOARD.md)
 - [Operations runbook](docs/RUNBOOK.md)
-- [Azure deployment](docs/AZURE_DEPLOYMENT.md)
+- [Self-hosted deployment](docs/SELF_HOSTED.md)
+- [Azure deployment](docs/AZURE_DEPLOYMENT.md) (no longer running)
 - [Reservation synchronization](docs/SYNCHRONIZATION.md)
 - [Synchronization transaction ADR](docs/adr/0001-synchronization-transaction-boundaries.md)
 - [Reservation concurrency ADR](docs/adr/0002-reservation-optimistic-concurrency.md)

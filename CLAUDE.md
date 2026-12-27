@@ -1,84 +1,41 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+@AGENTS.md
 
-## What this is
+`AGENTS.md` holds the project purpose, domain, architecture rules and review expectations for every
+assistant. This file adds the commands and facts needed to work in the repository.
 
-StayHub is a telemetry platform for collecting, normalizing, storing and visualizing data from
-heterogeneous sources (mock sensors, weather APIs, smart home devices, later MQTT/Home Assistant).
-It is an early-stage .NET 10 modular monolith — most projects are still empty scaffolding
-(`Class1.cs` stubs). See `wiki/ARCHITECTURE.md` for the full design doc; the key points are
-repeated below since they drive naming and module boundaries throughout the codebase.
+## Beyond the layers listed in AGENTS.md
 
-### Core data flow
-
-```
-Source -> Collector -> Parser -> Normalizer -> Measurement -> Database -> API -> SignalR -> UI
-```
-
-- **Source**: describes where data comes from (mock sensor, weather API, Shelly device, MQTT
-  topic, Home Assistant, virtual PLC). Stores no data itself, just describes the origin.
-- **Collector**: knows how to fetch raw data from a specific Source (HTTP, MQTT, mock, file).
-- **Parser**: understands the raw data format (JSON, plain text, source-specific parsers) and
-  turns it into structured intermediate data.
-- **Normalizer**: converts parsed data into a unified internal format (MetricName, Value, Unit,
-  Timestamp, SourceId), since different sources use different field names/units.
-- **Measurement**: the normalized, stored telemetry value.
-
-### Architectural principles (from wiki/ARCHITECTURE.md)
-
-- Stay a modular monolith until clear module boundaries emerge — don't jump to microservices early.
-- Keep external/raw data separate from internal domain data; always parse+normalize before it
-  becomes a Measurement.
-- Avoid introducing abstractions/patterns that don't solve a real, current problem.
-- First MVP scope is intentionally narrow: create a Source, generate mock measurements, store in
-  SQL Server, read latest/history via API. No auth, no frontend, no microservices yet.
-
-## Solution layout
-
-`StayHub.sln` wires together these projects (dependencies flow downward):
-
-```
-StayHub.Api        ASP.NET Core Web API (controllers, DI, Swagger). Depends on Dal.
-StayHub.Business   Business/domain logic (currently empty stub).
-StayHub.Contracts  DTOs/contracts shared across layers (currently empty stub).
-StayHub.Mapping    Mapping between Domain models and Contracts (currently empty stub). Depends on Domain, Contracts.
-StayHub.Domain     Domain models (e.g. Source). No dependencies.
-StayHub.Dal        EF Core DbContext + migrations, SQL Server. Depends on Domain.
-```
-
-Note the current API controllers (e.g. `SourcesController`) talk to `StayHubDbContext` directly
-and return `StayHub.Domain.Models` types straight over the wire — the Business/Contracts/Mapping
-layers exist in the solution but aren't wired in yet. When adding features, prefer following
-existing conventions in the repo over what the layer names imply until this settles.
-
-All projects target `net10.0` with `Nullable` and `ImplicitUsings` enabled.
+- `src/StayHub.Mobile`: .NET MAUI iOS client. It needs Xcode and the iOS workload, and CI does not
+  build it.
+- `src/StayHub.MockPms`: a small API with deterministic external reservations.
+- `tests/StayHub.Business.Tests`: unit tests, no Docker.
+- `tests/StayHub.Api.IntegrationTests`: runs the real API against a temporary SQL Server container.
+- `deploy/`: the self-hosted Docker Compose stack. The root `docker-compose.yml` is only the local
+  development database.
 
 ## Commands
 
-Requires .NET 10 SDK (`dotnet --version` should report `10.x`).
+Requires the .NET 10 SDK from `global.json` and Docker.
 
 ```bash
-# Start SQL Server (required for the API/EF Core to work)
-docker compose up -d
+docker compose up -d                                   # development SQL Server on localhost:1433
+dotnet run --project src/StayHub.Api                   # http://localhost:5071/swagger
+dotnet run --project src/StayHub.MockPms               # http://localhost:5095
 
-# Restore, build, run
-dotnet restore
-dotnet build
-dotnet run --project src/StayHub.Api          # serves API + Swagger UI at /swagger in Development
+dotnet run --project tests/StayHub.Business.Tests
+dotnet run --project tests/StayHub.Api.IntegrationTests
 
-# EF Core migrations (run from repo root, targeting the Dal project, startup project is Api)
 dotnet ef migrations add <Name> --project src/StayHub.Dal --startup-project src/StayHub.Api
-dotnet ef database update --project src/StayHub.Dal --startup-project src/StayHub.Api
-
-# Tests
-dotnet test
 ```
 
-The `tests/` directory currently exists but is empty — no test project has been created yet.
+The test projects are xUnit v3 executables, so start them with `dotnet run`.
 
-## Local database
+## Things to know
 
-`docker-compose.yml` runs SQL Server 2022 on `localhost:1433` (container `StayHub-sqlserver`).
-Credentials and the `StayHubDb` connection string are in
-`src/StayHub.Api/appsettings.Development.json` (dev-only, matches the docker-compose password).
+- Package versions are central: edit `Directory.Packages.props`, not the project files.
+- In development the API applies migrations and seed data at startup. The self-hosted stack turns
+  that off and runs `StayHub.Api.dll migrate` as a separate step.
+- The repository is public. Keep secrets, private host names and home network addresses out of it.
+- Azure hosting is no longer running. See `docs/SELF_HOSTED.md` for its replacement.

@@ -1,0 +1,51 @@
+name: Publish images
+
+on:
+  push:
+    branches:
+      - develop
+    paths:
+      - src/**
+      - Dockerfile*
+      - Directory.*.props
+      - global.json
+      - .github/workflows/publish-images.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: publish-images-${{ github.ref }}
+
+jobs:
+  publish:
+    name: Build and push
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Sign in to GHCR
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: echo "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+      - name: Build and push images
+        run: |
+          build() {
+            local image="ghcr.io/arturdanilov/$1:$GITHUB_SHA"
+            docker build \
+              --file "$2" \
+              --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --tag "$image" .
+            docker push "$image"
+            echo "- \`$image\`" >> "$GITHUB_STEP_SUMMARY"
+          }
+
+          build stayhub-api Dockerfile
+          build stayhub-mockpms Dockerfile.MockPms

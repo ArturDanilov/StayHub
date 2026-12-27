@@ -229,11 +229,19 @@ builder.Services.AddAuthorization(options =>
 });
 var app = builder.Build();
 
+// One-shot deployment step: "dotnet StayHub.Api.dll migrate" prepares the database and exits.
+if (args.Contains("migrate"))
+{
+    await DatabaseSeeder.SeedAsync(app.Services);
+    return;
+}
+
 if (builder.Configuration.GetValue("DatabaseInitialization:ApplyMigrations", true))
 {
     await DatabaseSeeder.SeedAsync(app.Services);
 }
 
+app.UseTrustedReverseProxy();
 app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();

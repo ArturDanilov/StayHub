@@ -27,9 +27,11 @@ public static class DatabaseSeeder
         if (!configuration.GetValue<bool>("SeedData:DemoDataEnabled"))
             return;
 
+        var mockPmsUrl = GetMockPmsUrl(configuration);
+
         if (await db.Properties.AnyAsync(cancellationToken))
         {
-            await EnsureMockPmsSourceAsync(db, cancellationToken);
+            await EnsureMockPmsSourceAsync(db, mockPmsUrl, cancellationToken);
             await EnsureMockPmsPropertiesAsync(db, cancellationToken);
             return;
         }
@@ -227,7 +229,7 @@ public static class DatabaseSeeder
             {
                 Name = "Mock PMS",
                 SourceType = "PMS",
-                Url = "http://localhost:5095",
+                Url = mockPmsUrl,
                 IsEnabled = true,
                 CreatedAtUtc = createdAtUtc
             }
@@ -307,8 +309,22 @@ public static class DatabaseSeeder
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    private static string GetMockPmsUrl(IConfiguration configuration)
+    {
+        var url = configuration["SeedData:MockPmsUrl"];
+
+        if (!Uri.TryCreate(url, UriKind.Absolute, out _))
+        {
+            throw new InvalidOperationException(
+                "SeedData:MockPmsUrl must be an absolute URL when demo data is enabled.");
+        }
+
+        return url;
+    }
+
     private static async Task EnsureMockPmsSourceAsync(
         StayHubDbContext db,
+        string mockPmsUrl,
         CancellationToken cancellationToken)
     {
         var mockPms = await db.Sources.FirstOrDefaultAsync(
@@ -321,7 +337,7 @@ public static class DatabaseSeeder
             {
                 Name = "Mock PMS",
                 SourceType = "PMS",
-                Url = "http://localhost:5095",
+                Url = mockPmsUrl,
                 IsEnabled = true,
                 CreatedAtUtc = new DateTime(2026, 7, 1, 12, 0, 0, DateTimeKind.Utc)
             });
@@ -329,7 +345,7 @@ public static class DatabaseSeeder
         else
         {
             mockPms.SourceType = "PMS";
-            mockPms.Url = "http://localhost:5095";
+            mockPms.Url = mockPmsUrl;
             mockPms.IsEnabled = true;
         }
 
