@@ -24,7 +24,12 @@ x-api: &api
     Jwt__ExpirationMinutes: "60"
     AutomaticSynchronization__Enabled: "true"
     AutomaticSynchronization__SourceNames__0: Mock PMS
-    AiAssistant__Enabled: "false"
+    # scripts/assistant.sh sets these values in .env.
+    AiAssistant__Enabled: ${ASSISTANT_ENABLED:-false}
+    AiAssistant__Provider: Ollama
+    AiAssistant__BaseAddress: http://stayhub-ollama:11434
+    AiAssistant__Model: stayhub-assistant
+    AiAssistant__TimeoutSeconds: "110"
     Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command: Warning
     # Requests published by Docker arrive from the gateway of the edge network.
     ReverseProxy__TrustedNetworks__0: 172.30.50.1/32
@@ -116,6 +121,38 @@ services:
         condition: service_healthy
     healthcheck: *http-healthcheck
 
+  # Optional. Started only while the assistant is enabled.
+  stayhub-ollama:
+    image: ollama/ollama:0.40.26
+    profiles:
+      - assistant
+    restart: unless-stopped
+    mem_limit: 5g
+    # One logical CPU per physical core. Ollama ignores container CPU limits when it picks its
+    # thread count, so scripts/assistant.sh sets the same number in the model.
+    cpuset: ${OLLAMA_CPUS:-0,2}
+    # Everything else on the host gets the processor first.
+    cpu_shares: 128
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+    environment:
+      OLLAMA_KEEP_ALIVE: 30m
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+    volumes:
+      - ollama-models:/root/.ollama
+    # Needs outbound access to download models. The port is not published.
+    networks:
+      - edge
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+      start_interval: 3s
+
 networks:
   # No route outside the stack for SQL Server and Mock PMS.
   backend:
@@ -128,3 +165,4 @@ networks:
 
 volumes:
   sql-data:
+  ollama-models:

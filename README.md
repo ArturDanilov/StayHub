@@ -134,7 +134,7 @@ download the multilingual model once:
 
 ```bash
 brew install ollama
-ollama pull qwen3:4b
+ollama pull qwen3:4b-instruct
 ```
 
 Start Ollama in a separate terminal before running the StayHub API:
@@ -144,8 +144,9 @@ ollama serve
 ```
 
 Open **Assistant** in the MAUI app and ask a question in Russian or German. The
-API gives the model a read-only snapshot of up to 100 reservations and asks it
-to answer in the language of the latest question. Guest email addresses and
+API gives the model today's date, booking counts by status and up to 14 relevant
+bookings: current guests, next arrivals and the latest past arrivals. It asks
+the model to answer in the language of the latest question. Guest email addresses and
 phone numbers are not sent to the model. The model never connects directly to
 SQL Server and cannot modify StayHub data.
 

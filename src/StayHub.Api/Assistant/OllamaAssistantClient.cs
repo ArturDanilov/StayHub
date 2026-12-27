@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Microsoft.Extensions.Options;
 using StayHub.Business.Interfaces;
 using StayHub.Business.Models;
@@ -19,7 +20,12 @@ public sealed class OllamaAssistantClient(HttpClient httpClient, IOptions<AiAssi
         {
             using var response = await httpClient.PostAsJsonAsync(
                 "api/chat",
-                new OllamaChatRequest(options.Value.Model, messages, false, false),
+                new OllamaChatRequest(
+                    options.Value.Model,
+                    messages,
+                    false,
+                    false,
+                    new OllamaModelOptions(options.Value.MaxOutputTokens)),
                 cancellationToken);
             response.EnsureSuccessStatusCode();
             var result = await response.Content.ReadFromJsonAsync<OllamaChatResponse>(
@@ -51,7 +57,11 @@ public sealed class OllamaAssistantClient(HttpClient httpClient, IOptions<AiAssi
         string Model,
         IReadOnlyList<AssistantPromptMessage> Messages,
         bool Stream,
-        bool Think);
+        bool Think,
+        OllamaModelOptions Options);
+
+    private sealed record OllamaModelOptions(
+        [property: JsonPropertyName("num_predict")] int MaxOutputTokens);
 
     private sealed record OllamaChatResponse(OllamaMessage? Message);
 
