@@ -21,6 +21,9 @@ public partial class AssistantPage : ContentPage
 
     public ObservableCollection<AssistantMessageViewModel> Messages { get; } = [];
 
+    // Only answered questions. Error messages shown in the chat would confuse the model.
+    private readonly List<AssistantConversationMessage> _history = [];
+
     private async void OnSendClicked(object? sender, EventArgs e) => await SendCurrentQuestionAsync();
 
     private void OnQuestionEntryFocused(object? sender, FocusEventArgs e) =>
@@ -47,10 +50,6 @@ public partial class AssistantPage : ContentPage
         if (_isSending || string.IsNullOrWhiteSpace(question))
             return;
 
-        var history = Messages
-            .Select(message => new AssistantConversationMessage(message.Role, message.Content))
-            .ToList();
-
         Messages.Add(new AssistantMessageViewModel("user", question));
         EmptyState.IsVisible = false;
         QuestionEntry.Text = string.Empty;
@@ -61,9 +60,11 @@ public partial class AssistantPage : ContentPage
             var response = await _assistantService.SendAsync(new AssistantChatRequest
             {
                 Message = question,
-                History = history
+                History = _history.ToList()
             });
             Messages.Add(new AssistantMessageViewModel("assistant", response.Answer));
+            _history.Add(new AssistantConversationMessage("user", question));
+            _history.Add(new AssistantConversationMessage("assistant", response.Answer));
         }
         catch (UnauthorizedAccessException)
         {

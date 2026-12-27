@@ -6,6 +6,12 @@
         <StayHubEnvironment Condition="'$(Configuration)' == 'Release'">Production</StayHubEnvironment>
         <StayHubEnvironment Condition="'$(StayHubEnvironment)' == ''">Development</StayHubEnvironment>
 
+        <!-- An untracked appsettings.<environment>.local.json replaces the tracked file, so a private
+             server address stays out of the public repository. -->
+        <StayHubSettingsFile>Configuration/appsettings.$(StayHubEnvironment).json</StayHubSettingsFile>
+        <StayHubLocalSettingsFile>Configuration/appsettings.$(StayHubEnvironment).local.json</StayHubLocalSettingsFile>
+        <StayHubSettingsFile Condition="Exists('$(StayHubLocalSettingsFile)')">$(StayHubLocalSettingsFile)</StayHubSettingsFile>
+
         <!-- Note for MacCatalyst:
         The default runtime is maccatalyst-x64, except in Release config, in which case the default is maccatalyst-x64;maccatalyst-arm64.
         When specifying both architectures, use the plural <RuntimeIdentifiers> instead of the singular <RuntimeIdentifier>.
@@ -49,7 +55,7 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <EmbeddedResource Include="Configuration/appsettings.$(StayHubEnvironment).json"
+        <EmbeddedResource Include="$(StayHubSettingsFile)"
                           LogicalName="StayHub.Mobile.Configuration.appsettings.json" />
 
         <!-- App Icon -->

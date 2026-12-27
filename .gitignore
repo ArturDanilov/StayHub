@@ -9,3 +9,5 @@
 deploy/.env
 deploy/.env.new
 deploy/backups/
+
+appsettings.*.local.json

@@ -12,13 +12,11 @@ public sealed class OperationsDashboardManager(
 {
     private const int PreviewLimit = 5;
     private const int UpcomingDays = 7;
-    private static readonly TimeZoneInfo BusinessTimeZone =
-        TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin");
 
     public async Task<OperationsDashboardResponse> GetAsync(
         CancellationToken cancellationToken = default)
     {
-        var businessDate = GetBusinessDate();
+        var businessDate = BusinessDate.GetToday(timeProvider);
         var data = await repository.GetAsync(
             businessDate,
             businessDate.AddDays(UpcomingDays),
@@ -32,15 +30,6 @@ public sealed class OperationsDashboardManager(
             MapSection(data.InHouse),
             MapSection(data.UpcomingArrivals),
             data.SynchronizationAlerts.Select(MapAlert).ToList());
-    }
-
-    private DateOnly GetBusinessDate()
-    {
-        var localNow = TimeZoneInfo.ConvertTime(
-            timeProvider.GetUtcNow(),
-            BusinessTimeZone);
-
-        return DateOnly.FromDateTime(localNow.DateTime);
     }
 
     private static DashboardSection<DashboardBookingResponse> MapSection(
