@@ -1,5 +1,8 @@
 # Azure deployment
 
+> The Azure environment is no longer running. This page is kept for reference.
+> See [Self-hosted deployment](SELF_HOSTED.md) for the current approach.
+
 StayHub runs as an ASP.NET Core container in Azure Container Apps and uses
 Azure SQL Database. Configuration and secrets are supplied as environment
 variables; production credentials must not be committed to the repository.

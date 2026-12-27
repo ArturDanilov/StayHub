@@ -15,7 +15,8 @@ dotnet run --project src/StayHub.Api
 dotnet run --project src/StayHub.MockPms
 ```
 
-The seeded `Mock PMS` source points to `http://localhost:5095`. Sign in as an
+The seeded `Mock PMS` source points to `SeedData:MockPmsUrl`, by default
+`http://localhost:5095`. Sign in as an
 Admin or Receptionist and open the **Sync** tab in the MAUI app. Select Mock PMS
 and press **Sync now**.
 

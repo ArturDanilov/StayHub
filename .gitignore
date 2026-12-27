@@ -5,3 +5,7 @@
 *.DotSettings.user
 *.log
 .DS_Store
+
+deploy/.env
+deploy/.env.new
+deploy/backups/

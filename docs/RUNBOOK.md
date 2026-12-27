@@ -6,6 +6,10 @@ Run commands from the repository root unless a section says otherwise.
 Values in angle brackets, such as `<local-admin-password>`, are placeholders.
 Never commit passwords, tokens, connection strings, or JWT keys.
 
+The Azure environment is no longer running, so the Azure addresses and commands
+below are kept only for reference. Commands for the server are in
+[Self-hosted deployment](SELF_HOSTED.md).
+
 ## Addresses and Azure names
 
 Set these once in every new terminal session:

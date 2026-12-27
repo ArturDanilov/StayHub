@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using StayHub.Api.IntegrationTests.Infrastructure;
@@ -138,6 +141,83 @@ public sealed class StayHubApiTests(IntegrationTestFixture fixture)
                            && reservation.ExternalId == "PMS-1001",
             TestContext.Current.CancellationToken);
         Assert.Equal(1, reservationCount);
+    }
+
+    [Fact]
+    public async Task DemoSeed_WhenRepeatedWithNewMockPmsUrl_UpdatesSource()
+    {
+        await fixture.ResetDatabaseAsync();
+
+        foreach (var url in new[] { "http://first-pms.test:8080", "http://second-pms.test:8080" })
+        {
+            await using var application = fixture.CreateApplication(builder =>
+            {
+                builder.UseSetting("SeedData:DemoDataEnabled", "true");
+                builder.UseSetting("SeedData:MockPmsUrl", url);
+            });
+            await using var scope = application.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<StayHubDbContext>();
+
+            var source = await db.Sources.SingleAsync(
+                source => source.Name == "Mock PMS",
+                TestContext.Current.CancellationToken);
+
+            Assert.Equal(url, source.Url);
+        }
+    }
+
+    [Fact]
+    public async Task LoginRateLimit_BehindTrustedProxy_IsAppliedPerForwardedClient()
+    {
+        await fixture.ResetDatabaseAsync();
+        await using var application = CreateApplicationBehindProxy(IPAddress.Parse("172.30.50.1"));
+        using var client = application.CreateClient();
+
+        await ExhaustLoginLimitAsync(client, "100.64.0.1");
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, await TryLoginAsync(client, "100.64.0.1"));
+        Assert.Equal(HttpStatusCode.Unauthorized, await TryLoginAsync(client, "100.64.0.2"));
+    }
+
+    [Fact]
+    public async Task LoginRateLimit_FromUntrustedAddress_IgnoresForwardedClient()
+    {
+        await fixture.ResetDatabaseAsync();
+        await using var application = CreateApplicationBehindProxy(IPAddress.Parse("172.30.50.9"));
+        using var client = application.CreateClient();
+
+        await ExhaustLoginLimitAsync(client, "100.64.0.1");
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, await TryLoginAsync(client, "100.64.0.2"));
+    }
+
+    private WebApplicationFactory<Program> CreateApplicationBehindProxy(IPAddress proxyAddress)
+    {
+        return fixture.CreateApplication(builder =>
+        {
+            builder.UseSetting("ReverseProxy:TrustedNetworks:0", "172.30.50.1/32");
+            builder.ConfigureTestServices(services =>
+                services.AddSingleton<IStartupFilter>(new RemoteAddressStartupFilter(proxyAddress)));
+        });
+    }
+
+    private static async Task ExhaustLoginLimitAsync(HttpClient client, string forwardedFor)
+    {
+        for (var attempt = 0; attempt < 5; attempt++)
+            Assert.Equal(HttpStatusCode.Unauthorized, await TryLoginAsync(client, forwardedFor));
+    }
+
+    private static async Task<HttpStatusCode> TryLoginAsync(HttpClient client, string forwardedFor)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
+        {
+            Content = JsonContent.Create(
+                new LoginRequest(IntegrationTestFixture.AdminUsername, "Wrong_Password123!"))
+        };
+        request.Headers.Add("X-Forwarded-For", forwardedFor);
+
+        using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+        return response.StatusCode;
     }
 
     private async Task<int> AddSynchronizationPrerequisitesAsync()

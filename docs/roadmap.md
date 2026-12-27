@@ -15,7 +15,8 @@ StayHub currently provides:
 - synchronization history and a development background worker;
 - a read-only AI assistant;
 - a native .NET MAUI iOS client;
-- SQL Server locally and Azure SQL with Azure Container Apps in production.
+- SQL Server, with a self-hosted Docker Compose stack replacing the former Azure
+  environment.
 
 ## Current epic: Operations Dashboard & Reliability Foundation
 

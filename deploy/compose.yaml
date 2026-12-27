@@ -1,0 +1,130 @@
+# Self-hosted StayHub stack. Local development uses the docker-compose.yml in the repository root.
+name: stayhub-home
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-api: &api
+  image: ghcr.io/arturdanilov/stayhub-api:${STAYHUB_TAG:?Set STAYHUB_TAG}
+  mem_limit: 1g
+  cpus: 1.0
+  security_opt:
+    - no-new-privileges:true
+  logging: *logging
+  environment: &api-environment
+    ConnectionStrings__StayHubDb: "Server=stayhub-sqlserver,1433;Database=StayHubDb;User Id=sa;Password=${MSSQL_SA_PASSWORD:?Run scripts/init-env.sh};TrustServerCertificate=True;"
+    # Migrations run only in the stayhub-migrate step.
+    DatabaseInitialization__ApplyMigrations: "false"
+    Jwt__Issuer: StayHub.Api
+    Jwt__Audience: StayHub.Mobile
+    Jwt__Key: ${JWT_KEY:?Run scripts/init-env.sh}
+    Jwt__ExpirationMinutes: "60"
+    AutomaticSynchronization__Enabled: "true"
+    AutomaticSynchronization__SourceNames__0: Mock PMS
+    AiAssistant__Enabled: "false"
+    Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command: Warning
+    # Requests published by Docker arrive from the gateway of the edge network.
+    ReverseProxy__TrustedNetworks__0: 172.30.50.1/32
+
+services:
+  stayhub-sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04
+    platform: linux/amd64
+    restart: unless-stopped
+    mem_limit: 3g
+    cpus: 1.5
+    logging: *logging
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_MEMORY_LIMIT_MB: "2048"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Run scripts/init-env.sh}
+    volumes:
+      - sql-data:/var/opt/mssql
+    networks:
+      - backend
+    stop_grace_period: 1m
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - SQLCMDPASSWORD="$$MSSQL_SA_PASSWORD" /opt/mssql-tools18/bin/sqlcmd -C -b -l 5 -U sa -Q "SELECT 1" >/dev/null
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 90s
+      start_interval: 3s
+
+  stayhub-mock-pms:
+    image: ghcr.io/arturdanilov/stayhub-mockpms:${STAYHUB_TAG:?Set STAYHUB_TAG}
+    restart: unless-stopped
+    mem_limit: 512m
+    cpus: 0.25
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+    networks:
+      - backend
+    healthcheck: &http-healthcheck
+      # The ASP.NET Core image has no curl or wget.
+      test:
+        - CMD
+        - bash
+        - -c
+        - exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health/live HTTP/1.0\r\n\r\n' >&3 && grep -q '200 OK' <&3
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 3s
+
+  # One-shot step started by scripts/deploy.sh: migrations, the admin user and demo data.
+  stayhub-migrate:
+    <<: *api
+    profiles:
+      - tools
+    command: ["migrate"]
+    restart: "no"
+    environment:
+      <<: *api-environment
+      SeedData__DemoDataEnabled: "true"
+      SeedData__MockPmsUrl: http://stayhub-mock-pms:8080
+      SeedAdmin__Username: admin
+      SeedAdmin__Email: admin@stayhub.local
+      SeedAdmin__Password: ${ADMIN_PASSWORD:?Run scripts/init-env.sh}
+    networks:
+      - backend
+    depends_on:
+      stayhub-sqlserver:
+        condition: service_healthy
+
+  stayhub-api:
+    <<: *api
+    restart: unless-stopped
+    ports:
+      # Loopback only: Docker-published ports bypass ufw.
+      - "127.0.0.1:${STAYHUB_API_PORT:-5080}:8080"
+    networks:
+      - backend
+      - edge
+    depends_on:
+      stayhub-sqlserver:
+        condition: service_healthy
+      stayhub-mock-pms:
+        condition: service_healthy
+    healthcheck: *http-healthcheck
+
+networks:
+  # No route outside the stack for SQL Server and Mock PMS.
+  backend:
+    internal: true
+  edge:
+    ipam:
+      config:
+        - subnet: 172.30.50.0/24
+          gateway: 172.30.50.1
+
+volumes:
+  sql-data:

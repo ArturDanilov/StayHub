@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Data.SqlClient;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Respawn;
@@ -30,6 +31,13 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
     {
         return _application?.CreateClient(
                    new WebApplicationFactoryClientOptions { AllowAutoRedirect = false })
+               ?? throw new InvalidOperationException("The test application has not started.");
+    }
+
+    /// <summary>Starts a second API instance with extra settings on the same database.</summary>
+    public WebApplicationFactory<Program> CreateApplication(Action<IWebHostBuilder> configure)
+    {
+        return _application?.WithWebHostBuilder(configure)
                ?? throw new InvalidOperationException("The test application has not started.");
     }
 
